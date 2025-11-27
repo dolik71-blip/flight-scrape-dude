@@ -1,3 +1,6 @@
+# 0.1 - api gets first request
+# 0.2 - shows list of all flights that date on choosen location. updates lables when different option choosen in list.
+
 import sys
 import requests
 from PyQt5.QtWidgets import (QApplication, QWidget, QLabel,
@@ -16,6 +19,8 @@ class FlightScrape(QWidget):
         self.date = QLineEdit(self)
         self.search_button = QPushButton("Get Flight", self)
         self.search_button.setDefault(True)
+        self.flight_list = QListWidget(self)
+        self.flight_list.itemClicked.connect(self.display_flight)
         self.show_flight = QLabel(self)
         self.show_from_label = QLabel(self)
         self.show_to_label = QLabel(self)
@@ -36,6 +41,7 @@ class FlightScrape(QWidget):
         vbox.addWidget(self.from_label)
         vbox.addWidget(self.to_label)
         vbox.addWidget(self.date)
+        vbox.addWidget(self.flight_list)
         vbox.addWidget(self.search_button)
         vbox.addWidget(self.show_flight)
         vbox.addWidget(self.show_from_label)
@@ -82,6 +88,7 @@ class FlightScrape(QWidget):
         self.token = auth_response["access_token"]
 
     def get_flight(self):
+
         self.get_token()
 
         city_from = self.from_label.text().upper()
@@ -102,37 +109,51 @@ class FlightScrape(QWidget):
         # sends flight search request
         search_url = "https://test.api.amadeus.com/v2/shopping/flight-offers"
         response = requests.get(search_url, headers=headers, params=params)
-
         data = response.json()
-        self.display_flight(data)
+
+        try:
+            self.all_flights_list = data["data"]
+        except:
+            self.flight_list.clear()
+            self.flight_list.addItem("No flights found")
+            return
+
+        self.flight_list.clear()
+
+        for offer in self.all_flights_list:
+            seg = offer["itineraries"][0]["segments"][0]
+            carrier = seg["carrierCode"]
+            number = seg["number"]
+            price = offer["price"]["total"]
+            dep = seg["departure"]["at"]
+            self.flight_list.addItem(
+                f"{carrier}{number} - ${price} departure: {dep[-8:]}")
 
     def display_error(self, message):
         print("no flight found")
 
     def display_flight(self, data):
-        try:
-            offer = data["data"][0]
-            price = offer["price"]["total"]
-            itinerary = offer["itineraries"][0]
-            segment = itinerary["segments"][0]
-            dep = segment["departure"]["iataCode"]
-            arr = segment["arrival"]["iataCode"]
-            depart_time = segment["departure"]["at"]
-            arrival_time = segment["arrival"]["at"]
+        index = self.flight_list.row(data)
+        offer = self.all_flights_list[index]
 
-            segment = offer["itineraries"][0]["segments"][0]
-            carrier = segment["carrierCode"]
-            number = segment["number"]
+        segment = offer["itineraries"][0]["segments"]
+        first_segment = segment[0]
+        last_segment = segment[-1]
 
-            self.show_flight.setText(f"Flight: {carrier} {number}")
-            self.show_from_label.setText(f"From: {dep}")
-            self.show_to_label.setText(f"To: {arr}")
-            self.show_price_label.setText(f"Total: ${price}")
-            self.show_deptime_label.setText(f"Departure: {depart_time}")
-            self.show_arrtime_label.setText(f"Arrival: {arrival_time}")
+        dep = first_segment["departure"]["iataCode"]
+        arr = last_segment["arrival"]["iataCode"]
+        depart_time = first_segment["departure"]["at"]
+        arrival_time = last_segment["arrival"]["at"]
+        carrier = first_segment["carrierCode"]
+        number = first_segment["number"]
+        price = offer["price"]["total"]
 
-        except Exception as e:
-            self.display_error("No Flight Found")
+        self.show_flight.setText(f"Flight: {carrier} {number}")
+        self.show_from_label.setText(f"From: {dep}")
+        self.show_to_label.setText(f"To: {arr}")
+        self.show_price_label.setText(f"Total: ${price}")
+        self.show_deptime_label.setText(f"Departure: {depart_time}")
+        self.show_arrtime_label.setText(f"Arrival: {arrival_time}")
 
 
 if __name__ == "__main__":
